@@ -12,4 +12,7 @@ type WsServer interface{
 	AddUser(roomId string, name string, conn *websocket.Conn) (*hub.Socket)
 	RemoveUser(socket *hub.Socket)
 	BroadcastChat(socket *hub.Socket, message []byte)
+	BroadcastToRelayer(socket *hub.Socket, msgType string,message []byte)
+	BroadcastChatFromRelayer(socket *hub.Socket)
+	PreviewHub()
 }

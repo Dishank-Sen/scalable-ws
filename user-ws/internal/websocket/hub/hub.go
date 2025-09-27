@@ -1,6 +1,9 @@
 package hub
 
 import (
+	"encoding/json"
+	"fmt"
+	"log"
 	"sync"
 
 	"github.com/google/uuid"
@@ -14,6 +17,13 @@ type Socket struct {
 	RoomID string
 }
 
+type ChatMessage struct {
+	Type    string `json:"type"`  // "chat", "join-room", "exit-room"
+    RoomID  string `json:"roomId"`
+    Sender  string `json:"sender"`
+    Message string `json:"message"`
+}
+
 // Room holds all sockets in one room
 type Room struct {
 	ID      string
@@ -24,6 +34,7 @@ type Room struct {
 // Hub manages all rooms
 type Hub struct {
 	Rooms map[string]*Room
+	Conn *websocket.Conn
 	mu    sync.RWMutex
 }
 
@@ -86,4 +97,47 @@ func (r *Room) Broadcast(senderID string, message []byte) {
             go r.RemoveSocket(socket)
         }
     }
+}
+
+func (h *Hub) BroadcastToRelayer(msg ChatMessage){
+	if h.Conn == nil {
+		log.Println("no relayer connection, skipping broadcast")
+		return
+	}
+	data, err := json.Marshal(msg)
+	if err != nil {
+		log.Println("marshal error:", err)
+		return
+	}
+	err = h.Conn.WriteMessage(websocket.TextMessage, data)
+	if err != nil {
+		log.Println("failed to send to relayer:", err)
+	}
+}
+
+func (h *Hub) DebugJSON() {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	// prepare a serializable structure
+	snapshot := make(map[string][]map[string]string)
+
+	for roomID, room := range h.Rooms {
+		room.mu.RLock()
+		sockets := []map[string]string{}
+		for _, s := range room.Sockets {
+			sockets = append(sockets, map[string]string{
+				"id":     s.ID,
+				"name":   s.Name,
+				"roomId": s.RoomID,
+			})
+		}
+		room.mu.RUnlock()
+		snapshot[roomID] = sockets
+	}
+
+	data, _ := json.MarshalIndent(snapshot, "", "  ")
+	fmt.Println("===== HUB JSON STATE =====")
+	fmt.Println(string(data))
+	fmt.Println("==========================")
 }

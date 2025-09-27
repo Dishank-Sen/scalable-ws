@@ -22,7 +22,6 @@ func NewHandler(wsServer *server.WsServer) *Handler{
 }
 
 func (h *Handler) RegisterRoutes(router *mux.Router){
-    fmt.Println("registering route")
 	router.HandleFunc("/joinRoom", h.wsHandler)
     router.HandleFunc("/test", h.test)
 }
@@ -32,7 +31,6 @@ func (h *Handler) test(w http.ResponseWriter, r *http.Request){
 }
 
 func (h *Handler) wsHandler(w http.ResponseWriter, r *http.Request) {
-    fmt.Println("handling ws route")
     roomID := r.URL.Query().Get("roomId")
     name := r.URL.Query().Get("name")
 
@@ -57,6 +55,9 @@ func (h *Handler) wsHandler(w http.ResponseWriter, r *http.Request) {
 
     socket := h.wsServer.AddUser(roomID, name, conn)
 
+    // print the hub object
+    h.wsServer.PreviewHub()
+
     // Now handle the WebSocket connection
     go func() {
         defer func() {
@@ -74,8 +75,11 @@ func (h *Handler) wsHandler(w http.ResponseWriter, r *http.Request) {
             }
             log.Printf("Received from: %s, roomId: %s, ID: %s, msg: %s\n", socket.Name, socket.RoomID, socket.ID, string(msg))
 
-            // broadcast to all other client
-            h.wsServer.BroadcastChat(socket, msg)
+            // broadcast to all relayer
+            h.wsServer.BroadcastToRelayer(socket, "chat",msg)
+
+            // receive message from relayer and broadcast to client
+            h.wsServer.BroadcastChatFromRelayer(socket)
         }
     }()
 }
